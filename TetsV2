@@ -1,0 +1,947 @@
+--═══════════════════════════════════════════════════════════════
+--  VALEN ESP  ·  Box / Health / Distance / Tracer / Chams / AIM LOCK
+--  Insert = เปิด/ปิด GUI  ·  กด "—" หุบเป็นวงกลม  ·  คลิกขวาที่วงกลม = ซ่อน
+--═══════════════════════════════════════════════════════════════
+local Players            = game:GetService("Players")
+local RunService         = game:GetService("RunService")
+local UserInputService   = game:GetService("UserInputService")
+local TweenService       = game:GetService("TweenService")
+local LocalPlayer        = Players.LocalPlayer
+local Camera             = workspace.CurrentCamera
+
+local Config = {
+    Enabled        = true,
+    TeamCheck      = true,
+    BoxType        = "Corner",
+    ShowBox        = true,
+    ShowHealth     = true,
+    ShowName       = true,
+    ShowDistance   = true,
+    ShowTracers    = false,
+    ShowChams      = false,
+    ShowOffscreen  = false,
+    FilledBox      = false,
+    TextSize       = 13,
+    MaxDistance    = 2000,
+    ToggleKey      = Enum.KeyCode.Insert,
+}
+
+local Aim = {
+    Enabled     = false,
+    TeamCheck   = true,
+    Part        = "Head",
+    Smoothness  = 35,     -- 1-100 (มาก = ล็อกไว)
+    Radius      = 120,    -- FOV px
+    Mode        = "Hold", -- Always / Hold
+    HoldKey     = Enum.KeyCode.E,
+    ShowFOV     = true,
+    wallCheck   = false,
+}
+
+--───────────────────────── GUI PARENT ─────────────────────────
+local function protectGui(gui)
+    if syn and syn.protectgui then
+        syn.protectgui(gui)
+        gui.Parent = game:GetService("CoreGui")
+    elseif gethui then
+        gui.Parent = gethui()
+    else
+        pcall(function() gui.Parent = game:GetService("CoreGui") end)
+        if not gui.Parent then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+    end
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ValenESP"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.DisplayOrder = 999
+protectGui(ScreenGui)
+
+--───────────────────────── THEME ──────────────────────────
+local C = {
+    Bg        = Color3.fromRGB(13, 14, 13),
+    Bg2       = Color3.fromRGB(17, 18, 17),
+    Bg3       = Color3.fromRGB(24, 22, 23),
+    Stroke    = Color3.fromRGB(60, 57, 58),
+    Red       = Color3.fromRGB(176, 22, 22),
+    RedBright = Color3.fromRGB(232, 38, 58),
+    Text      = Color3.fromRGB(241, 241, 245),
+    TextDim   = Color3.fromRGB(156, 156, 162),
+    Gold      = Color3.fromRGB(192, 155, 112),
+    Green     = Color3.fromRGB(120, 206, 128),
+}
+
+local function Round(parent, r)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, r or 6)
+    c.Parent = parent
+    return c
+end
+local function Stroke(parent, col, th, tr)
+    local s = Instance.new("UIStroke")
+    s.Color = col or C.Stroke
+    s.Thickness = th or 1
+    s.Transparency = tr or 0
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = parent
+    return s
+end
+
+--───────────────────────── MAIN WINDOW (กะทัดรัด) ──────────────────────────
+local Main = Instance.new("Frame")
+Main.Name = "Main"
+Main.Size = UDim2.new(0, 500, 0, 330)
+Main.Position = UDim2.new(0.5, -250, 0.5, -165)
+Main.BackgroundColor3 = C.Bg
+Main.BorderSizePixel = 0
+Main.ClipsDescendants = true
+Main.Active = true
+Main.Draggable = true
+Main.Parent = ScreenGui
+Round(Main, 8)
+Stroke(Main, C.Stroke, 1)
+
+local TopBar = Instance.new("Frame")
+TopBar.Size = UDim2.new(1, 0, 0, 28)
+TopBar.BackgroundColor3 = C.Bg2
+TopBar.BorderSizePixel = 0
+TopBar.Parent = Main
+Round(TopBar, 8)
+
+local Accent = Instance.new("Frame")
+Accent.Size = UDim2.new(1, 0, 0, 2)
+Accent.BackgroundColor3 = C.Red
+Accent.BorderSizePixel = 0
+Accent.Parent = TopBar
+
+local Logo = Instance.new("TextLabel")
+Logo.Size = UDim2.new(0, 170, 1, 0)
+Logo.Position = UDim2.new(0, 16, 0, 0)
+Logo.BackgroundTransparency = 1
+Logo.Text = "VALEN  ESP"
+Logo.TextColor3 = C.Text
+Logo.TextSize = 15
+Logo.Font = Enum.Font.Oswald
+Logo.TextXAlignment = Enum.TextXAlignment.Left
+Logo.Parent = TopBar
+
+local LogoDot = Instance.new("Frame")
+LogoDot.Size = UDim2.new(0, 5, 0, 5)
+LogoDot.Position = UDim2.new(0, 6, 0.5, -2)
+LogoDot.BackgroundColor3 = C.RedBright
+LogoDot.BorderSizePixel = 0
+LogoDot.Parent = TopBar
+Round(LogoDot, 3)
+
+local function TitleBtn(text, xOffset)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0, 28, 0, 18)
+    b.Position = UDim2.new(1, xOffset, 0.5, -9)
+    b.BackgroundColor3 = C.Bg3
+    b.Text = text
+    b.TextColor3 = C.TextDim
+    b.TextSize = 12
+    b.Font = Enum.Font.GothamBold
+    b.BorderSizePixel = 0
+    b.AutoButtonColor = true
+    b.Parent = TopBar
+    Round(b, 4)
+    Stroke(b, C.Stroke, 1)
+    return b
+end
+
+local CloseBtn = TitleBtn("×", -8)
+local MinBtn   = TitleBtn("—", -40)
+
+--───────────────────────── SIDEBAR ──────────────────────────
+local Side = Instance.new("Frame")
+Side.Size = UDim2.new(0, 118, 1, -28)
+Side.Position = UDim2.new(0, 0, 0, 28)
+Side.BackgroundColor3 = C.Bg2
+Side.BorderSizePixel = 0
+Side.Parent = Main
+
+local SideLine = Instance.new("Frame")
+SideLine.Size = UDim2.new(0, 1, 1, 0)
+SideLine.Position = UDim2.new(1, 0, 0, 0)
+SideLine.BackgroundColor3 = C.Stroke
+SideLine.BorderSizePixel = 0
+SideLine.Parent = Side
+
+local TabHolder = Instance.new("Frame")
+TabHolder.Size = UDim2.new(1, -10, 1, -12)
+TabHolder.Position = UDim2.new(0, 5, 0, 6)
+TabHolder.BackgroundTransparency = 1
+TabHolder.Parent = Side
+
+local TabLayout = Instance.new("UIListLayout")
+TabLayout.Padding = UDim.new(0, 3)
+TabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+TabLayout.Parent = TabHolder
+
+local Pages, TabBtns = {}, {}
+
+local function NewTab(name, order)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 26)
+    btn.BackgroundColor3 = C.Bg3
+    btn.BackgroundTransparency = 1
+    btn.Text = "  " .. name
+    btn.TextColor3 = C.TextDim
+    btn.TextSize = 12
+    btn.Font = Enum.Font.SourceSansSemibold
+    btn.TextXAlignment = Enum.TextXAlignment.Left
+    btn.BorderSizePixel = 0
+    btn.LayoutOrder = order
+    btn.AutoButtonColor = false
+    btn.Parent = TabHolder
+    Round(btn, 4)
+
+    local dot = Instance.new("Frame")
+    dot.Size = UDim2.new(0, 3, 0, 12)
+    dot.Position = UDim2.new(0, 3, 0.5, -6)
+    dot.BackgroundColor3 = C.RedBright
+    dot.BorderSizePixel = 0
+    dot.Visible = false
+    dot.Parent = btn
+    Round(dot, 2)
+
+    local page = Instance.new("ScrollingFrame")
+    page.Size = UDim2.new(1, -16, 1, -16)
+    page.Position = UDim2.new(0, 8, 0, 8)
+    page.BackgroundTransparency = 1
+    page.BorderSizePixel = 0
+    page.ScrollBarThickness = 2
+    page.ScrollBarImageColor3 = C.Red
+    page.CanvasSize = UDim2.new(0, 0, 0, 0)
+    page.Visible = false
+    page.Parent = Main
+
+    local pl = Instance.new("UIListLayout")
+    pl.Padding = UDim.new(0, 4)
+    pl.SortOrder = Enum.SortOrder.LayoutOrder
+    pl.Parent = page
+    pl:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        page.CanvasSize = UDim2.new(0, 0, 0, pl.AbsoluteContentSize.Y + 6)
+    end)
+
+    Pages[name] = page
+    TabBtns[name] = {btn = btn, dot = dot, page = page}
+
+    btn.MouseButton1Click:Connect(function()
+        for n, t in pairs(TabBtns) do
+            local active = (n == name)
+            t.page.Visible = active
+            t.dot.Visible = active
+            t.btn.BackgroundTransparency = active and 0 or 1
+            t.btn.TextColor3 = active and C.Text or C.TextDim
+        end
+    end)
+    return page
+end
+
+NewTab("ESP หลัก", 1)
+NewTab("ล็อกเป้า", 2)
+NewTab("ลักษณะ", 3)
+NewTab("ตั้งค่า", 4)
+
+for _, pg in pairs(Pages) do
+    pg.Position = UDim2.new(0, 126, 0, 36)
+    pg.Size = UDim2.new(1, -134, 1, -44)
+end
+
+local function SelectTab(name)
+    for n, t in pairs(TabBtns) do
+        local active = (n == name)
+        t.page.Visible = active
+        t.dot.Visible = active
+        t.btn.BackgroundTransparency = active and 0 or 1
+        t.btn.TextColor3 = active and C.Text or C.TextDim
+    end
+end
+
+--───────────────────────── CONTROLS ──────────────────────────
+local function Section(title, parent, order)
+    local l = Instance.new("TextLabel")
+    l.Size = UDim2.new(1, 0, 0, 16)
+    l.BackgroundTransparency = 1
+    l.Text = string.upper(title)
+    l.TextColor3 = C.Gold
+    l.TextSize = 11
+    l.Font = Enum.Font.Oswald
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.LayoutOrder = order
+    l.Parent = parent
+end
+
+local function Toggle(label, parent, order, default, callback)
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(1, 0, 0, 24)
+    f.BackgroundColor3 = C.Bg2
+    f.BorderSizePixel = 0
+    f.LayoutOrder = order
+    f.Parent = parent
+    Round(f, 4)
+    Stroke(f, C.Stroke, 1, 0.4)
+
+    local t = Instance.new("TextLabel")
+    t.Size = UDim2.new(1, -62, 1, 0)
+    t.Position = UDim2.new(0, 8, 0, 0)
+    t.BackgroundTransparency = 1
+    t.Text = label
+    t.TextColor3 = C.Text
+    t.TextSize = 12
+    t.Font = Enum.Font.SourceSans
+    t.TextXAlignment = Enum.TextXAlignment.Left
+    t.Parent = f
+
+    local sw = Instance.new("TextButton")
+    sw.Size = UDim2.new(0, 34, 0, 16)
+    sw.Position = UDim2.new(1, -42, 0.5, -8)
+    sw.BackgroundColor3 = default and C.Red or C.Bg3
+    sw.Text = ""
+    sw.BorderSizePixel = 0
+    sw.AutoButtonColor = false
+    sw.Parent = f
+    Round(sw, 8)
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 12, 0, 12)
+    knob.Position = default and UDim2.new(1, -14, 0.5, -6) or UDim2.new(0, 2, 0.5, -6)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.BorderSizePixel = 0
+    knob.Parent = sw
+    Round(knob, 6)
+
+    local state = default
+    local function set(v, silent)
+        state = v
+        TweenService:Create(sw, TweenInfo.new(0.12), {BackgroundColor3 = v and C.Red or C.Bg3}):Play()
+        TweenService:Create(knob, TweenInfo.new(0.12), {Position = v and UDim2.new(1,-14,0.5,-6) or UDim2.new(0,2,0.5,-6)}):Play()
+        if not silent then pcall(callback, v) end
+    end
+    sw.MouseButton1Click:Connect(function() set(not state) end)
+    set(default, true)
+    return set
+end
+
+local function Slider(label, parent, order, min, max, default, callback, fmt)
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(1, 0, 0, 38)
+    f.BackgroundColor3 = C.Bg2
+    f.BorderSizePixel = 0
+    f.LayoutOrder = order
+    f.Parent = parent
+    Round(f, 4)
+    Stroke(f, C.Stroke, 1, 0.4)
+
+    local t = Instance.new("TextLabel")
+    t.Size = UDim2.new(1, -16, 0, 18)
+    t.Position = UDim2.new(0, 8, 0, 2)
+    t.BackgroundTransparency = 1
+    t.Text = label
+    t.TextColor3 = C.Text
+    t.TextSize = 12
+    t.Font = Enum.Font.SourceSans
+    t.TextXAlignment = Enum.TextXAlignment.Left
+    t.Parent = f
+
+    local val = Instance.new("TextLabel")
+    val.Size = UDim2.new(0, 56, 0, 18)
+    val.Position = UDim2.new(1, -64, 0, 2)
+    val.BackgroundTransparency = 1
+    val.Text = tostring(default)
+    val.TextColor3 = C.Gold
+    val.TextSize = 12
+    val.Font = Enum.Font.Oswald
+    val.TextXAlignment = Enum.TextXAlignment.Right
+    val.Parent = f
+
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(1, -16, 0, 4)
+    bar.Position = UDim2.new(0, 8, 1, -12)
+    bar.BackgroundColor3 = C.Bg3
+    bar.BorderSizePixel = 0
+    bar.Parent = f
+    Round(bar, 2)
+
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0)
+    fill.BackgroundColor3 = C.RedBright
+    fill.BorderSizePixel = 0
+    fill.Parent = bar
+    Round(fill, 2)
+
+    local dragging = false
+    local function update(x)
+        local rel = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+        local v = math.floor(min + (max - min) * rel + 0.5)
+        fill.Size = UDim2.new(rel, 0, 1, 0)
+        val.Text = fmt and string.format(fmt, v) or tostring(v)
+        pcall(callback, v)
+    end
+    bar.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = true; update(i.Position.X) end
+    end)
+    bar.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if dragging and i.UserInputType == Enum.UserInputType.MouseMovement then update(i.Position.X) end
+    end)
+end
+
+local function Keybind(label, parent, order, defaultKey, callback)
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(1, 0, 0, 24)
+    f.BackgroundColor3 = C.Bg2
+    f.BorderSizePixel = 0
+    f.LayoutOrder = order
+    f.Parent = parent
+    Round(f, 4)
+    Stroke(f, C.Stroke, 1, 0.4)
+
+    local t = Instance.new("TextLabel")
+    t.Size = UDim2.new(1, -86, 1, 0)
+    t.Position = UDim2.new(0, 8, 0, 0)
+    t.BackgroundTransparency = 1
+    t.Text = label
+    t.TextColor3 = C.Text
+    t.TextSize = 12
+    t.Font = Enum.Font.SourceSans
+    t.TextXAlignment = Enum.TextXAlignment.Left
+    t.Parent = f
+
+    local keyBtn = Instance.new("TextButton")
+    keyBtn.Size = UDim2.new(0, 70, 0, 18)
+    keyBtn.Position = UDim2.new(1, -78, 0.5, -9)
+    keyBtn.BackgroundColor3 = C.Bg3
+    keyBtn.Text = defaultKey.Name
+    keyBtn.TextColor3 = C.Gold
+    keyBtn.TextSize = 12
+    keyBtn.Font = Enum.Font.Oswald
+    keyBtn.BorderSizePixel = 0
+    keyBtn.Parent = f
+    Round(keyBtn, 4)
+    Stroke(keyBtn, C.Stroke, 1)
+
+    local listening = false
+    keyBtn.MouseButton1Click:Connect(function()
+        listening = true
+        keyBtn.Text = "..."
+        keyBtn.TextColor3 = C.RedBright
+    end)
+    UserInputService.InputBegan:Connect(function(i)
+        if listening and i.UserInputType == Enum.UserInputType.Keyboard then
+            listening = false
+            keyBtn.Text = i.KeyCode.Name
+            keyBtn.TextColor3 = C.Gold
+            pcall(callback, i.KeyCode)
+        end
+    end)
+end
+
+local function SegBtn(parent, order, options, default, callback)
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(1, 0, 0, 24)
+    f.BackgroundColor3 = C.Bg2
+    f.BorderSizePixel = 0
+    f.LayoutOrder = order
+    f.Parent = parent
+    Round(f, 4)
+    Stroke(f, C.Stroke, 1, 0.4)
+    local btns = {}
+    local n = #options
+    for i, opt in ipairs(options) do
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1 / n, -2, 1, -6)
+        b.Position = UDim2.new((i - 1) / n, 1, 0, 3)
+        b.BackgroundColor3 = (opt == default) and C.Red or C.Bg3
+        b.Text = opt
+        b.TextColor3 = (opt == default) and C.Text or C.TextDim
+        b.TextSize = 11
+        b.Font = Enum.Font.SourceSansSemibold
+        b.BorderSizePixel = 0
+        b.AutoButtonColor = false
+        b.Parent = f
+        Round(b, 3)
+        btns[opt] = b
+        b.MouseButton1Click:Connect(function()
+            for o, bb in pairs(btns) do
+                local on = (o == opt)
+                TweenService:Create(bb, TweenInfo.new(0.12), {BackgroundColor3 = on and C.Red or C.Bg3}):Play()
+                bb.TextColor3 = on and C.Text or C.TextDim
+            end
+            pcall(callback, opt)
+        end)
+    end
+end
+
+local function Note(text, parent, order)
+    local l = Instance.new("TextLabel")
+    l.Size = UDim2.new(1, 0, 0, 15)
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = C.TextDim
+    l.TextSize = 11
+    l.Font = Enum.Font.SourceSans
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.LayoutOrder = order
+    l.Parent = parent
+end
+
+--───────────── PAGE : ESP หลัก ─────────────
+local P1 = Pages["ESP หลัก"]
+Section("การมองเห็น", P1, 1)
+Toggle("เปิด ESP ทั้งหมด", P1, 2, true, function(v) Config.Enabled = v end)
+Toggle("เช็คทีม", P1, 3, true, function(v) Config.TeamCheck = v end)
+Section("องค์ประกอบ", P1, 4)
+Toggle("กรอบตัวละคร (Box)", P1, 5, true, function(v) Config.ShowBox = v end)
+Toggle("หลอดเลือด (Health)", P1, 6, true, function(v) Config.ShowHealth = v end)
+Toggle("ชื่อผู้เล่น", P1, 7, true, function(v) Config.ShowName = v end)
+Toggle("ระยะห่าง (Distance)", P1, 8, true, function(v) Config.ShowDistance = v end)
+Toggle("เส้นนำสายตา (Tracer)", P1, 9, false, function(v) Config.ShowTracers = v end)
+Toggle("ไฮไลต์ทะลุ (Chams)", P1, 10, false, function(v)
+    Config.ShowChams = v
+    for _, d in pairs(ESPObjects or {}) do
+        if d.cham then d.cham.Enabled = v end
+    end
+end)
+Toggle("กรอบทึบ (Filled)", P1, 11, false, function(v) Config.FilledBox = v end)
+Toggle("มองคนนอกจอ", P1, 12, false, function(v) Config.ShowOffscreen = v end)
+
+--───────────── PAGE : ล็อกเป้า (CAMERA LOCK) ─────────────
+local P2 = Pages["ล็อกเป้า"]
+Section("การล็อก", P2, 1)
+Toggle("เปิด Camera Lock", P2, 2, false, function(v) Aim.Enabled = v end)
+Toggle("เช็คทีม", P2, 3, true, function(v) Aim.TeamCheck = v end)
+Toggle("แสดงวง FOV", P2, 4, true, function(v) Aim.ShowFOV = v end)
+Section("โหมด", P2, 5)
+SegBtn(P2, 6, {"Hold", "Always"}, "Hold", function(v) Aim.Mode = v end)
+Keybind("ปุ่มค้าง (Hold)", P2, 7, Enum.KeyCode.E, function(k) Aim.HoldKey = k end)
+Section("จูน", P2, 8)
+SegBtn(P2, 9, {"Head", "Torso"}, "Head", function(v) Aim.Part = v end)
+Slider("ความไว (ล็อกไว)", P2, 10, 1, 100, 35, function(v) Aim.Smoothness = v end, "%d")
+Slider("ขนาดวง FOV (px)", P2, 11, 20, 400, 120, function(v) Aim.Radius = v end, "%d")
+
+--───────────── PAGE : ลักษณะ ─────────────
+local P3 = Pages["ลักษณะ"]
+Section("รูปแบบกรอบ", P3, 1)
+SegBtn(P3, 2, {"Corner", "Full"}, "Corner", function(v) Config.BoxType = v end)
+Section("ขนาด", P3, 3)
+Slider("ขนาดตัวอักษร", P3, 4, 8, 24, 13, function(v) Config.TextSize = v end)
+
+--───────────── PAGE : ตั้งค่า ─────────────
+local P4 = Pages["ตั้งค่า"]
+Section("การทำงาน", P4, 1)
+Slider("ระยะสูงสุด (studs)", P4, 2, 100, 5000, 2000, function(v) Config.MaxDistance = v end, "%d")
+Keybind("ปุ่มเปิด/ปิด GUI", P4, 3, Enum.KeyCode.Insert, function(k) Config.ToggleKey = k end)
+Section("วงกลมลอย", P4, 4)
+Note("• กด “—” หุบหน้าต่างเป็นวงกลม", P4, 5)
+Note("• ลากวงกลมขยับตำแหน่งได้", P4, 6)
+Note("• คลิกซ้ายวงกลม = เปิด GUI ใหม่", P4, 7)
+Note("• คลิกขวาวงกลม = ซ่อน (Insert เรียกกลับ)", P4, 8)
+
+SelectTab("ESP หลัก")
+
+UserInputService.InputBegan:Connect(function(i, gpe)
+    if gpe then return end
+    if i.KeyCode == Config.ToggleKey then
+        if Circle.Visible and not Main.Visible then
+            -- กลับจากโหมดวงกลม: เปิด GUI
+            expandFromCircle()
+        else
+            Main.Visible = not Main.Visible
+        end
+    end
+end)
+
+--═════════════════════════ วงกลมลอย (CIRCLE MODE) ═════════════════════════
+local Circle = Instance.new("TextButton")
+Circle.Name = "Circle"
+Circle.Size = UDim2.new(0, 44, 0, 44)
+Circle.Position = UDim2.new(0.5, -22, 0.35, 0)
+Circle.BackgroundColor3 = C.Bg2
+Circle.BackgroundTransparency = 0.08
+Circle.Text = ""
+Circle.BorderSizePixel = 0
+Circle.AutoButtonColor = false
+Circle.Visible = false
+Circle.Active = true
+Circle.Parent = ScreenGui
+Round(Circle, 22)
+Stroke(Circle, C.Red, 1.5)
+
+local CircleInner = Instance.new("Frame")
+CircleInner.Size = UDim2.new(0, 14, 0, 14)
+CircleInner.Position = UDim2.new(0.5, -7, 0.5, -7)
+CircleInner.BackgroundColor3 = C.RedBright
+CircleInner.BorderSizePixel = 0
+CircleInner.Parent = Circle
+Round(CircleInner, 7)
+
+local CirclePulse = TweenService:Create(CircleInner, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Size = UDim2.new(0, 10, 0, 10), Position = UDim2.new(0.5, -5, 0.5, -5)})
+CirclePulse:Play()
+
+local circleDrag = false
+local circleMoved = false
+local cDragStart, cStartPos
+
+Circle.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        circleDrag = true
+        circleMoved = false
+        cDragStart = input.Position
+        cStartPos = Circle.Position
+    elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+        -- คลิกขวา = ซ่อนวงกลม (Insert เรียกกลับ)
+        Circle.Visible = false
+        Main.Visible = false
+    end
+end)
+
+Circle.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        circleDrag = false
+        if not circleMoved then
+            expandFromCircle()
+        end
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if circleDrag and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Position - cDragStart
+        if delta.Magnitude > 5 then circleMoved = true end
+        Circle.Position = UDim2.new(cStartPos.X.Scale, cStartPos.X.Offset + delta.X, cStartPos.Y.Scale, cStartPos.Y.Offset + delta.Y)
+    end
+end)
+
+function expandFromCircle()
+    local cx = Circle.AbsolutePosition.X + 22
+    local cy = Circle.AbsolutePosition.Y + 22
+    local sw = math.max(workspace.CurrentCamera.ViewportSize.X, 800)
+    local sh = math.max(workspace.CurrentCamera.ViewportSize.Y, 600)
+    local nx = math.clamp(cx - 250, 4, sw - 504)
+    local ny = math.clamp(cy - 20, 4, sh - 334)
+    Main.Position = UDim2.new(0, nx, 0, ny)
+    Circle.Visible = false
+    Main.Visible = true
+    Main.Size = UDim2.new(0, 500, 0, 0)
+    Main.ClipsDescendants = true
+    TweenService:Create(Main, TweenInfo.new(0.25, Enum.EasingStyle.Quint), {Size = UDim2.new(0, 500, 0, 330)}):Play()
+end
+
+MinBtn.MouseButton1Click:Connect(function()
+    local pos = Circle.Position
+    local mx = Main.AbsolutePosition.X + 30
+    local my = Main.AbsolutePosition.Y + 10
+    TweenService:Create(Main, TweenInfo.new(0.2, Enum.EasingStyle.Quint), {Size = UDim2.new(0, 500, 0, 0)}):Play()
+    task.delay(0.2, function()
+        Main.Visible = false
+        Main.Size = UDim2.new(0, 500, 0, 330)
+        Circle.Position = UDim2.new(0, mx, 0, my)
+        Circle.Visible = true
+    end)
+end)
+
+CloseBtn.MouseButton1Click:Connect(function()
+    TweenService:Create(Main, TweenInfo.new(0.2), {Size = UDim2.new(0, 500, 0, 0)}):Play()
+    task.delay(0.22, function()
+        ScreenGui.Enabled = false
+        ScreenGui.Enabled = true
+        Main.Visible = false
+        Main.Size = UDim2.new(0, 500, 0, 330)
+    end)
+end)
+
+--═══════════════════════════ ESP CORE ═══════════════════════════
+ESPObjects = {}
+local CoreGuiFolder = nil
+
+local function make(class, props)
+    local d = Drawing.new(class)
+    for k, v in pairs(props) do pcall(function() d[k] = v end) end
+    return d
+end
+
+local function isTeammate(plr)
+    if not Config.TeamCheck then return false end
+    return plr.Team ~= nil and plr.Team == LocalPlayer.Team
+end
+
+local function lerpColor(a, b, t)
+    return Color3.new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t)
+end
+
+local function createCham(plr)
+    if CoreGuiFolder == nil then
+        CoreGuiFolder = Instance.new("Folder")
+        CoreGuiFolder.Name = "ValenESP_Chams"
+        protectGui(CoreGuiFolder)
+    end
+    local h = Instance.new("Highlight")
+    h.Name = plr.Name
+    h.FillColor = Color3.fromRGB(176, 22, 22)
+    h.FillTransparency = 0.55
+    h.OutlineColor = Color3.fromRGB(232, 38, 58)
+    h.OutlineTransparency = 0
+    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    h.Enabled = Config.ShowChams
+    h.Parent = CoreGuiFolder
+    return h
+end
+
+local function createESP(plr)
+    if plr == LocalPlayer or ESPObjects[plr] then return end
+    local data = {
+        box       = make("Square", {Visible=false, Thickness=1.5, Color=Color3.new(1,1,1), Filled=false, Transparency=1}),
+        boxFill   = make("Square", {Visible=false, Filled=true, Transparency=0.85, Color=Color3.new(0,0,0)}),
+        healthBg  = make("Square", {Visible=false, Filled=true, Transparency=0.55, Color=Color3.new(0,0,0)}),
+        healthBar = make("Square", {Visible=false, Filled=true, Transparency=0.1,  Color=Color3.new(0,1,0)}),
+        name      = make("Text",   {Visible=false, Size=Config.TextSize, Center=true, Outline=true, OutlineColor=Color3.new(0,0,0), Color=Color3.new(1,1,1), Font=Drawing.Fonts.UI, Text=""}),
+        dist      = make("Text",   {Visible=false, Size=Config.TextSize-1, Center=true, Outline=true, OutlineColor=Color3.new(0,0,0), Color=Color3.fromRGB(255,217,204), Font=Drawing.Fonts.UI, Text=""}),
+        tracer    = make("Line",   {Visible=false, Thickness=1, Transparency=0.5, Color=Color3.new(1,1,1)}),
+        cham      = createCham(plr),
+    }
+    ESPObjects[plr] = data
+end
+
+local function removeESP(plr)
+    local d = ESPObjects[plr]
+    if not d then return end
+    for _, obj in pairs(d) do
+        if typeof(obj) == "Instance" then pcall(function() obj:Destroy() end)
+        else pcall(function() obj:Remove() end) end
+    end
+    ESPObjects[plr] = nil
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do createESP(plr) end
+Players.PlayerAdded:Connect(createESP)
+Players.PlayerRemoving:Connect(removeESP)
+
+local vpSize = Vector2.new(Camera.ViewportSize.X, Camera.ViewportSize.Y)
+Camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+    vpSize = Vector2.new(Camera.ViewportSize.X, Camera.ViewportSize.Y)
+end)
+
+local function hide(data)
+    data.box.Visible = false
+    data.boxFill.Visible = false
+    data.healthBg.Visible = false
+    data.healthBar.Visible = false
+    data.name.Visible = false
+    data.dist.Visible = false
+    data.tracer.Visible = false
+end
+
+local fovCircle = make("Circle", {Visible=false, Thickness=1.5, NumSides=64, Radius=Aim.Radius, Transparency=0.5, Color=C.RedBright, Filled=false})
+
+local holdActive = false
+UserInputService.InputBegan:Connect(function(i, gpe)
+    if gpe then return end
+    if Aim.Mode == "Hold" and i.KeyCode == Aim.HoldKey then holdActive = true end
+end)
+UserInputService.InputEnded:Connect(function(i)
+    if Aim.Mode == "Hold" and i.KeyCode == Aim.HoldKey then holdActive = false end
+end)
+
+local function aimTarget()
+    local best, bestDist = nil, Aim.Radius
+    local center = Vector2.new(vpSize.X / 2, vpSize.Y / 2)
+    for plr, _ in pairs(ESPObjects) do
+        if plr ~= LocalPlayer and plr.Character then
+            local tc = (Aim.TeamCheck and plr.Team ~= nil and plr.Team == LocalPlayer.Team)
+            if not tc then
+                local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+                local partName = (Aim.Part == "Head") and "Head" or "HumanoidRootPart"
+                local part = plr.Character:FindFirstChild(partName)
+                if hum and part and hum.Health > 0 then
+                    local pos, onScreen = Camera:WorldToViewportPoint(part.Position)
+                    if onScreen and pos.Z > 0 then
+                        local d = (Vector2.new(pos.X, pos.Y) - center).Magnitude
+                        if d < bestDist then
+                            bestDist = d
+                            best = part
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best
+end
+
+local function updateESP(plr, data)
+    local char = plr.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local head = char and char:FindFirstChild("Head")
+
+    if not Config.Enabled or not char or not hum or not root or not head
+        or hum.Health <= 0 or isTeammate(plr) then
+        hide(data)
+        if data.cham then data.cham.Enabled = false end
+        return
+    end
+
+    if data.cham then
+        data.cham.Adornee = char
+        data.cham.Enabled = Config.ShowChams
+    end
+
+    local rootPos, onScreen = Camera:WorldToViewportPoint(root.Position)
+    if not onScreen and not Config.ShowOffscreen then
+        hide(data)
+        return
+    end
+
+    local distance = (Camera.CFrame.Position - root.Position).Magnitude
+    if distance > Config.MaxDistance then
+        hide(data)
+        return
+    end
+
+    local headPos = Camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.6, 0))
+    local legPos  = Camera:WorldToViewportPoint(root.Position - Vector3.new(0, 3.2, 0))
+
+    local h = math.abs(headPos.Y - legPos.Y)
+    if h < 6 then h = 6 end
+    local w = h / 1.9
+    local x = rootPos.X - w / 2
+    local y = headPos.Y
+
+    local teamColor = (plr.TeamColor and plr.TeamColor.Color) or C.RedBright
+    if not Config.TeamCheck then teamColor = C.RedBright end
+
+    local fade = math.clamp(1 - (distance / Config.MaxDistance), 0.25, 1)
+
+    if Config.ShowBox then
+        data.box.Visible = true
+        data.box.Color = teamColor
+        data.box.Transparency = fade
+        data.box.Size = Vector2.new(w, h)
+        data.box.Position = Vector2.new(x, y)
+        data.box.Filled = false
+        data.boxFill.Visible = Config.FilledBox
+        if Config.FilledBox then
+            data.boxFill.Size = Vector2.new(w, h)
+            data.boxFill.Position = Vector2.new(x, y)
+            data.boxFill.Transparency = 0.9
+            data.boxFill.Color = teamColor
+        end
+    else
+        data.box.Visible = false
+        data.boxFill.Visible = false
+    end
+
+    if Config.ShowHealth then
+        local barW = 4
+        local barX = x - barW - 3
+        local hpFrac = math.clamp(hum.Health / hum.MaxHealth, 0, 1)
+        data.healthBg.Visible = true
+        data.healthBg.Size = Vector2.new(barW, h)
+        data.healthBg.Position = Vector2.new(barX, y)
+        data.healthBar.Visible = true
+        data.healthBar.Color = lerpColor(Color3.fromRGB(190, 30, 24), Color3.fromRGB(120, 206, 128), hpFrac)
+        data.healthBar.Size = Vector2.new(barW, h * hpFrac)
+        data.healthBar.Position = Vector2.new(barX, y + h * (1 - hpFrac))
+    else
+        data.healthBg.Visible = false
+        data.healthBar.Visible = false
+    end
+
+    if Config.ShowName then
+        data.name.Visible = true
+        data.name.Text = plr.DisplayName ~= plr.Name and (plr.DisplayName .. "  [" .. plr.Name .. "]") or plr.Name
+        data.name.Size = Config.TextSize
+        data.name.Color = teamColor
+        data.name.Transparency = fade
+        data.name.Position = Vector2.new(rootPos.X, y - Config.TextSize - 4)
+    else
+        data.name.Visible = false
+    end
+
+    if Config.ShowDistance then
+        data.dist.Visible = true
+        data.dist.Text = string.format("[%.0f m]", distance)
+        data.dist.Size = Config.TextSize - 1
+        data.dist.Transparency = fade
+        data.dist.Position = Vector2.new(rootPos.X, y + h + 3)
+    else
+        data.dist.Visible = false
+    end
+
+    if Config.ShowTracers then
+        data.tracer.Visible = true
+        data.tracer.Color = teamColor
+        data.tracer.Transparency = 0.4
+        data.tracer.From = Vector2.new(vpSize.X / 2, vpSize.Y)
+        data.tracer.To = Vector2.new(rootPos.X, rootPos.Y)
+    else
+        data.tracer.Visible = false
+    end
+end
+
+-- ล็อกกล้องแบบลื่น (smooth) — รันลำดับสุดท้ายเพื่อ override ระบบเกม
+RunService:BindToRenderStep("ValenAim", Enum.RenderPriority.Camera.Value + 1, function()
+    local cam = workspace.CurrentCamera
+    -- FOV circle
+    fovCircle.Position = Vector2.new(cam.ViewportSize.X / 2, cam.ViewportSize.Y / 2)
+    fovCircle.Radius = Aim.Radius
+    fovCircle.Visible = Aim.Enabled and Aim.ShowFOV
+
+    local wantLock = Aim.Enabled and (Aim.Mode == "Always" or holdActive)
+    if wantLock then
+        local part = aimTarget()
+        if part then
+            local targetPos = part.Position
+            if Aim.Part == "Torso" then
+                targetPos = part.Position + Vector3.new(0, 0.3, 0)
+            end
+            local alpha = math.clamp(Aim.Smoothness / 100, 0.01, 1)
+            local goal = CFrame.new(cam.CFrame.Position, targetPos)
+            cam.CFrame = cam.CFrame:Lerp(goal, alpha)
+        end
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    for plr, data in pairs(ESPObjects) do
+        updateESP(plr, data)
+    end
+end)
+
+-- watermark
+local wm = Instance.new("TextLabel")
+wm.Size = UDim2.new(0, 170, 0, 20)
+wm.Position = UDim2.new(0, 12, 0, 12)
+wm.BackgroundColor3 = C.Bg2
+wm.BackgroundTransparency = 0.25
+wm.Text = " VALEN ESP  ·  ON"
+wm.TextColor3 = C.Gold
+wm.TextSize = 11
+wm.Font = Enum.Font.Oswald
+wm.TextXAlignment = Enum.TextXAlignment.Left
+wm.Parent = ScreenGui
+Round(wm, 4)
+Stroke(wm, C.Stroke, 1, 0.3)
+
+local wmDot = Instance.new("Frame")
+wmDot.Size = UDim2.new(0, 6, 0, 6)
+wmDot.Position = UDim2.new(0, -10, 0.5, -3)
+wmDot.BackgroundColor3 = C.RedBright
+wmDot.BorderSizePixel = 0
+wmDot.Parent = wm
+Round(wmDot, 3)
+
+RunService.Heartbeat:Connect(function()
+    local n = 0
+    for _, d in pairs(ESPObjects) do if d.box.Visible then n = n + 1 end end
+    local lock = (Aim.Enabled and (Aim.Mode == "Always" or holdActive)) and "  ·  🔒" or ""
+    wm.Text = string.format(" VALEN ESP  ·  %d เป้า%s", n, lock)
+end)
+
+print("[VALEN ESP] โหลดสำเร็จ — Insert เปิด/ปิด GUI · ล็อกเป้าอยู่แท็บ 'ล็อกเป้า'")
